@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Аудит безопасности — Лабораторная работа №7</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>🔐 Аудит безопасности</h1>
+        <p>Лабораторная работа №7 — выявление и устранение уязвимостей</p>
+    </div>
+
+    <!-- ====================== XSS ====================== -->
+    <h2>1. XSS (Cross-Site Scripting)</h2>
+    <div class="vuln-block">
+        <div class="vuln-title">🔍 Проблема</div>
+        <p>Данные, введённые пользователем или полученные из базы данных, могут содержать вредоносный JavaScript-код, который будет выполнен в браузере других пользователей. Необходимо экранировать все выводы.</p>
+
+        <div class="screenshot">
+            <img src="0_XSS.png" alt="XSS экранирование в форме">
+            <div class="caption">Скриншот 1: Использование htmlspecialchars() для атрибута value поля ФИО</div>
+        </div>
+        <div class="screenshot">
+            <img src="1_XSS.png" alt="XSS экранирование в view.php">
+            <div class="caption">Скриншот 2: Экранирование данных при выводе таблицы в view.php</div>
+        </div>
+        <div class="screenshot">
+            <img src="2_XSS.png" alt="XSS экранирование в admin.php">
+            <div class="caption">Скриншот 3: Экранирование в форме редактирования админ-панели</div>
+        </div>
+
+        <div class="vuln-title">✅ Решение</div>
+        <p>Все данные, выводимые в HTML, обработаны функцией <code>htmlspecialchars()</code> с соответствующими флагами. В приложении эта мера реализована во всех точках вывода.</p>
+        <div class="code-block">
+            &lt;input value="&lt;?= htmlspecialchars($values['full_name'] ?? '') ?&gt;"&gt;
+        </div>
+    </div>
+
+    <!-- ====================== Information Disclosure ====================== -->
+    <h2>2. Information Disclosure (Раскрытие информации)</h2>
+    <div class="vuln-block">
+        <div class="vuln-title">🔍 Проблема</div>
+        <p>При ошибках подключения к БД или выполнении запросов выводятся детали (логин, хост, тип ошибки), что даёт злоумышленнику информацию о структуре системы.</p>
+
+        <div class="screenshot">
+            <img src="3_ID.png" alt="Код с выводом деталей ошибки">
+            <div class="caption">Скриншот 4: Исходный код getDB() – вывод деталей исключения</div>
+        </div>
+        <div class="screenshot">
+            <img src="4_ID.png" alt="Сообщение об ошибке в браузере">
+            <div class="caption">Скриншот 5: Пример вывода – виден логин БД, хост, код ошибки</div>
+        </div>
+
+        <div class="vuln-title">✅ Решение</div>
+        <p>Заменяем вывод подробностей на общее сообщение, а оригинальную ошибку записываем в лог сервера.</p>
+        <div class="code-block">
+            error_log("Database error: " . $e->getMessage());
+            die("Внутренняя ошибка сервера. Пожалуйста, попробуйте позже.");
+        </div>
+        <div class="screenshot">
+            <img src="5_ID.png" alt="Исправленный код getDB">
+            <div class="caption">Скриншот 6: Исправленный код – ошибка логируется, пользователю показывается нейтральное сообщение</div>
+        </div>
+        <div class="screenshot">
+            <img src="6_ID.png" alt="Общее сообщение об ошибке">
+            <div class="caption">Скриншот 7: Пользователь видит только «Внутренняя ошибка сервера»</div>
+        </div>
+    </div>
+
+    <!-- ====================== SQL Injection ====================== -->
+    <h2>3. SQL Injection</h2>
+    <div class="vuln-block">
+        <div class="vuln-title">🔍 Проблема</div>
+        <p>Внедрение произвольного SQL-кода через неэкранированные пользовательские данные.</p>
+
+        <div class="screenshot">
+            <img src="7_SQL_index.png" alt="Подготовленный запрос в index.php">
+            <div class="caption">Скриншот 8: Подготовленный запрос SELECT в index.php</div>
+        </div>
+        <div class="screenshot">
+            <img src="8_SQL_admin.png" alt="Подготовленный запрос UPDATE в admin.php">
+            <div class="caption">Скриншот 9: Подготовленный запрос UPDATE в admin.php</div>
+        </div>
+
+        <div class="vuln-title">✅ Решение</div>
+        <p>Все запросы к БД используют <code>PDO::prepare()</code> и передачу параметров через <code>execute()</code>. Данная практика полностью исключает SQL-инъекции.</p>
+        <div class="code-block">
+            $stmt = $pdo->prepare("SELECT * FROM application WHERE id = ?");
+            $stmt->execute([$user_id]);
+        </div>
+    </div>
+
+    <!-- ====================== CSRF ====================== -->
+    <h2>4. CSRF (Cross-Site Request Forgery)</h2>
+    <div class="vuln-block">
+        <div class="vuln-title">🔍 Проблема</div>
+        <p>Отсутствие защиты от подделки межсайтовых запросов – злоумышленник может заставить авторизованного пользователя отправить запрос (изменить данные, удалить анкету) без его ведома.</p>
+
+        <div class="screenshot">
+            <img src="9_CSRF.png" alt="Генерация CSRF-токена">
+            <div class="caption">Скриншот 10: Генерация уникального токена в сессии</div>
+        </div>
+        <div class="screenshot">
+            <img src="10_CSRF.png" alt="Добавление скрытого поля в форму">
+            <div class="caption">Скриншот 11: Внедрение скрытого поля csrf_token в форму</div>
+        </div>
+        <div class="screenshot">
+            <img src="11_CSRF.png" alt="Проверка токена в обработчике POST">
+            <div class="caption">Скриншот 12: Валидация токена перед обработкой данных</div>
+        </div>
+
+        <div class="vuln-title">✅ Решение</div>
+        <p>Введена генерация случайного токена на каждую сессию, его обязательная передача в скрытом поле формы и строгая проверка при получении POST-запроса. Если токен не совпадает – запрос отклоняется. Решение внедрено на всех страницах, где есть форма.</p>
+        <div class="code-block">
+            if (!isset($_POST['csrf_token']) || $_POST['csrf_token'] !== $_SESSION['csrf_token']) {
+                die('Ошибка CSRF');
+            }
+        </div>
+    </div>
+
+    <!-- ====================== Include / Upload ====================== -->
+    <h2>5. Include / Upload уязвимости</h2>
+    <div class="vuln-block">
+        <div class="vuln-title">🔍 Проблема</div>
+        <p>В приложении отсутствует динамическое включение файлов на основе пользовательских параметров и нет функционала загрузки файлов. Следовательно, уязвимости RFI/LFI и загрузки вредоносных файлов отсутствуют.</p>
+
+        <div class="vuln-title">✅ Решение</div>
+        <p>Все include используют только заранее определённые имена (например, <code>include 'form.php';</code>). В будущем, при добавлении загрузки файлов, необходимо проверять MIME-тип, расширение и переименовывать загружаемые файлы.</p>
+    </div>
+
+    <!-- ====================== ЗАКЛЮЧЕНИЕ ====================== -->
+    <h2>📊 Заключение</h2>
+    <div class="vuln-block">
+        <p>В результате аудита были выявлены и исправлены следующие уязвимости:</p>
+        <ul>
+            <li><strong>XSS</strong> – экранирование данных реализовано везде;</li>
+            <li><strong>Information Disclosure</strong> – скрыты детали ошибок БД;</li>
+            <li><strong>SQL Injection</strong> – угрозы нет, используются подготовленные запросы;</li>
+            <li><strong>CSRF</strong> – добавлена защита токенами;</li>
+            <li><strong>Include/Upload</strong> – уязвимости отсутствуют в текущей реализации.</li>
+        </ul>
+        <p style="margin-top: 15px;">✅ Все меры задокументированы скриншотами, код исправлен, приложение соответствует требованиям безопасности.</p>
+        <div class="creds">
+            <strong>Данные для подключения:</strong> логин <code>u82609</code>, пароль <code>7050514</code>
+        </div>
+    </div>
+
+    <div class="footer">
+        Аудит выполнен в рамках лабораторной работы №7 &bull; Все скриншоты прилагаются
+    </div>
+</div>
+</body>
+</html>
